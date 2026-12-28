@@ -6,6 +6,7 @@ import streamlit as st
 
 APPS = ["DANA", "OVO", "GoPay", "ShopeePay"]
 EXCEL_FILE = "rekomendasi_ewallet_20_narasumber-v3.xlsx"
+AUDIO_URL = "https://youtu.be/Rht8rS4cR1s?is=Yr0AUBLuXCf2xjdi"
 
 st.set_page_config(
     page_title="Rekomendasi E-Wallet (Cosine Similarity)",
@@ -292,22 +293,23 @@ def render_card(label: str, value: str, note: str) -> None:
     )
 
 
-def render_match_card(slot_label: str, friend_name: str, sim: float) -> None:
+def render_match_card(slot_label: str, friend_name: str, sim: float, extra_note: str = "") -> None:
     pct, emoji, anim_cls, label = classify_match(sim)
     color = (
         "#fb7185"
         if anim_cls == "anim-love"
         else ("#34d399" if anim_cls == "anim-friend" else "#f87171")
     )
+    note_line = extra_note or f"Cosine Similarity: {sim:.4f}"
     st.markdown(
         f"""
         <div class="match-card">
-            <div class="metric-label">Kecocokan Kamu vs {slot_label}</div>
+            <div class="metric-label">{slot_label}</div>
             <div class="friend-slot">{friend_name}</div><br>
             <div class="{anim_cls}">{emoji}</div>
             <div class="match-pct">{pct:.1f}%</div>
             <div class="match-status" style="color:{color};">{label}</div>
-            <div class="metric-note">Cosine Similarity: {sim:.4f}</div>
+            <div class="metric-note">{note_line}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -325,7 +327,7 @@ st.markdown(
     f"""
     <div class="hero-card">
         <div class="hero-title">Rekomendasi E-Wallet — Hybrid Scoring & Cosine Similarity</div>
-        <p class="hero-sub">Tab 1: Rating kamu vs <b>{len(respondents)} narasumber</b> (sheet: <b>{active_sheet}</b>). Tab 2: 2 teman input nama & rating sendiri untuk cek kecocokan.</p>
+        <p class="hero-sub">Tab 1: Rating kamu vs <b>{len(respondents)} narasumber</b> (sheet: <b>{active_sheet}</b>). Tab 2: 2 teman input nama & rating sendiri, plus kecocokan ketiganya jadi 1.</p>
         <span class="badge-gold">Interactive Web App • Streamlit</span>
     </div>
     """,
@@ -354,9 +356,9 @@ with st.sidebar:
     w_user, w_cos, w_avg = w_user / total_w, w_cos / total_w, w_avg / total_w
 
     st.divider()
-    show_audio = st.checkbox("Audio latar opsional (YouTube)", value=False)
+    show_audio = st.checkbox("Audio latar opsional — Multo (YouTube)", value=False)
     if show_audio:
-        st.video("https://www.youtube.com/watch?v=Dl6bZeS81sQ")
+        st.video(AUDIO_URL)
 
 tab_narasumber, tab_2teman = st.tabs(
     [
@@ -505,38 +507,50 @@ with tab_2teman:
 
     t1_sim = cosine_similarity_vec(user_ratings, t1_ratings)
     t2_sim = cosine_similarity_vec(user_ratings, t2_ratings)
+    t12_sim = cosine_similarity_vec(t1_ratings, t2_ratings)
+    trio_sim = float(np.mean([max(0.0, t1_sim), max(0.0, t2_sim), max(0.0, t12_sim)]))
+    trio_avg_ratings = (user_ratings + t1_ratings + t2_ratings) / 3.0
 
     st.subheader("Hasil Kecocokan & Animasi Emoticon")
-    m1, m2 = st.columns(2)
+    m1, m2, m3 = st.columns(3)
     with m1:
-        render_match_card("Teman 1", t1_label, t1_sim)
+        render_match_card("Kamu vs Teman 1", t1_label, t1_sim)
     with m2:
-        render_match_card("Teman 2", t2_label, t2_sim)
+        render_match_card("Kamu vs Teman 2", t2_label, t2_sim)
+    with m3:
+        render_match_card(
+            "Gabungan 3 Orang (Jadi 1)",
+            f"Kamu + {t1_label} + {t2_label}",
+            trio_sim,
+            f"Rata-rata 3 pasangan: {trio_sim:.4f} (T1–T2: {max(0.0, t12_sim)*100:.1f}%)",
+        )
 
     st.caption(
         "Kategori kecocokan: ≥ 85% = Love (💖), 60%–84,9% = Friend (🤝), < 60% = Enemy / Musuh (⚔️)."
     )
 
-    st.subheader("Perbandingan Rating: Kamu vs Teman 1 vs Teman 2")
+    st.subheader("Perbandingan Rating: Kamu vs Teman 1 vs Teman 2 vs Rata-Rata 3 Orang")
     comp_df = pd.DataFrame(
         {
             "E-Wallet": APPS,
             "Kamu": user_ratings,
             t1_label: t1_ratings,
             t2_label: t2_ratings,
+            "Rata-Rata 3 Orang": np.round(trio_avg_ratings, 2),
         }
     )
     st.dataframe(comp_df, use_container_width=True, hide_index=True)
 
-    fig2, ax2 = plt.subplots(figsize=(8.4, 4.3))
+    fig2, ax2 = plt.subplots(figsize=(8.8, 4.4))
     fig2.patch.set_facecolor("#0b1324")
     ax2.set_facecolor("#0f1a30")
 
     x = np.arange(len(APPS))
-    w = 0.25
-    ax2.bar(x - w, user_ratings, w, label="Kamu", color="#f5d061")
-    ax2.bar(x, t1_ratings, w, label=t1_label, color="#34d399")
-    ax2.bar(x + w, t2_ratings, w, label=t2_label, color="#a78bfa")
+    w = 0.2
+    ax2.bar(x - 1.5 * w, user_ratings, w, label="Kamu", color="#f5d061")
+    ax2.bar(x - 0.5 * w, t1_ratings, w, label=t1_label, color="#34d399")
+    ax2.bar(x + 0.5 * w, t2_ratings, w, label=t2_label, color="#a78bfa")
+    ax2.bar(x + 1.5 * w, trio_avg_ratings, w, label="Gabungan 3 Orang", color="#38bdf8")
 
     ax2.set_xticks(x)
     ax2.set_xticklabels(APPS, color="#f8fafc", fontweight="bold")
