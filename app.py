@@ -78,7 +78,7 @@ st.markdown(
         }
         @keyframes pulseLove {
             0%, 100% { transform: scale(1) translateY(0); }
-            50% { transform: scale(1.2) translateY(-5px); }
+            50% { transform: scale(1.22) translateY(-5px); }
         }
         @keyframes waveFriend {
             0%, 100% { transform: rotate(0deg); }
@@ -90,11 +90,18 @@ st.markdown(
             25% { transform: translateX(-4px) rotate(-5deg); }
             75% { transform: translateX(4px) rotate(5deg); }
         }
-        .match-card {
+        .friend-box {
             background: rgba(15, 25, 46, 0.92);
             border: 1px solid rgba(212, 175, 55, 0.35);
             border-radius: 16px;
             padding: 20px;
+            margin-bottom: 14px;
+        }
+        .match-card {
+            background: rgba(15, 25, 46, 0.95);
+            border: 1px solid rgba(212, 175, 55, 0.4);
+            border-radius: 16px;
+            padding: 22px;
             text-align: center;
         }
         .friend-slot {
@@ -110,21 +117,21 @@ st.markdown(
         }
         .anim-love {
             display: inline-block;
-            font-size: 2.8rem;
-            animation: pulseLove 1.25s ease-in-out infinite;
+            font-size: 2.9rem;
+            animation: pulseLove 1.2s ease-in-out infinite;
         }
         .anim-friend {
             display: inline-block;
-            font-size: 2.8rem;
+            font-size: 2.9rem;
             animation: waveFriend 1.5s ease-in-out infinite;
         }
         .anim-enemy {
             display: inline-block;
-            font-size: 2.8rem;
+            font-size: 2.9rem;
             animation: shakeEnemy 0.85s ease-in-out infinite;
         }
         .match-pct {
-            font-size: 2.1rem;
+            font-size: 2.15rem;
             font-weight: 800;
             color: #f8e7a1;
             margin-top: 6px;
@@ -285,7 +292,7 @@ def render_card(label: str, value: str, note: str) -> None:
     )
 
 
-def render_match_card(title: str, friend_name: str, sim: float) -> None:
+def render_match_card(slot_label: str, friend_name: str, sim: float) -> None:
     pct, emoji, anim_cls, label = classify_match(sim)
     color = (
         "#fb7185"
@@ -295,7 +302,7 @@ def render_match_card(title: str, friend_name: str, sim: float) -> None:
     st.markdown(
         f"""
         <div class="match-card">
-            <div class="metric-label">{title}</div>
+            <div class="metric-label">Kecocokan Kamu vs {slot_label}</div>
             <div class="friend-slot">{friend_name}</div><br>
             <div class="{anim_cls}">{emoji}</div>
             <div class="match-pct">{pct:.1f}%</div>
@@ -318,18 +325,15 @@ st.markdown(
     f"""
     <div class="hero-card">
         <div class="hero-title">Rekomendasi E-Wallet — Hybrid Scoring & Cosine Similarity</div>
-        <p class="hero-sub">Analisis DANA, OVO, GoPay, dan ShopeePay dari <b>{len(respondents)} narasumber</b> (sheet: <b>{active_sheet}</b>) lengkap dengan persentase kecocokan & animasi 2 teman.</p>
+        <p class="hero-sub">Tab 1: Rating kamu vs <b>{len(respondents)} narasumber</b> (sheet: <b>{active_sheet}</b>). Tab 2: 2 teman input nama & rating sendiri untuk cek kecocokan.</p>
         <span class="badge-gold">Interactive Web App • Streamlit</span>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-n_resp = len(respondents)
-default_friend_2 = 1 if n_resp > 1 else 0
-
 with st.sidebar:
-    st.header("Preferensi Kamu")
+    st.header("Rating Kamu (Acuan Utama)")
     user_ratings = np.array(
         [
             st.slider(f"Rating {app}", min_value=1.0, max_value=5.0, value=4.0, step=0.5)
@@ -339,7 +343,7 @@ with st.sidebar:
     )
 
     st.divider()
-    st.subheader("Bobot Hybrid Scoring")
+    st.subheader("Bobot Hybrid Scoring (Tab 1)")
     w_user = st.slider("Rating Kamu", 0.0, 1.0, 0.4, 0.05)
     w_cos = st.slider("Cosine Similarity", 0.0, 1.0, 0.4, 0.05)
     w_avg = st.slider("Rata-Rata Narasumber", 0.0, 1.0, 0.2, 0.05)
@@ -350,100 +354,76 @@ with st.sidebar:
     w_user, w_cos, w_avg = w_user / total_w, w_cos / total_w, w_avg / total_w
 
     st.divider()
-    st.subheader("Bandingkan dengan 2 Teman")
-    friend_1_idx = st.selectbox(
-        "Pilih Data Teman 1",
-        options=list(range(n_resp)),
-        index=0,
-        format_func=lambda i: respondents[i],
-    )
-    friend_1_custom = st.text_input(
-        "Space Nama Teman 1 (opsional)",
-        value="",
-        placeholder=f"Default: {respondents[friend_1_idx]}",
-    )
-
-    friend_2_idx = st.selectbox(
-        "Pilih Data Teman 2",
-        options=list(range(n_resp)),
-        index=default_friend_2,
-        format_func=lambda i: respondents[i],
-    )
-    friend_2_custom = st.text_input(
-        "Space Nama Teman 2 (opsional)",
-        value="",
-        placeholder=f"Default: {respondents[friend_2_idx]}",
-    )
-
-    st.divider()
     show_audio = st.checkbox("Audio latar opsional (YouTube)", value=False)
     if show_audio:
         st.video("https://www.youtube.com/watch?v=Dl6bZeS81sQ")
 
-sims = np.array([cosine_similarity_vec(user_ratings, row) for row in app_matrix])
-sim_weights = np.maximum(sims, 0.0)
-if sim_weights.sum() == 0:
-    sim_weights = np.ones_like(sim_weights)
-
-collab_scores = (sim_weights @ app_matrix) / sim_weights.sum()
-avg_scores = app_matrix.mean(axis=0)
-
-hybrid_scores = (
-    (w_user * (user_ratings / 5.0))
-    + (w_cos * (collab_scores / 5.0))
-    + (w_avg * (avg_scores / 5.0))
+tab_narasumber, tab_2teman = st.tabs(
+    [
+        "Tab 1: Rating Kamu & 20 Narasumber",
+        "Tab 2: 2 Teman (Nama & Rating Sendiri)",
+    ]
 )
 
-result_df = (
-    pd.DataFrame(
-        {
-            "Rank": range(1, len(APPS) + 1),
-            "E-Wallet": APPS,
-            "Rating Kamu": np.round(user_ratings, 2),
-            "Kolaboratif (Cosine)": np.round(collab_scores, 2),
-            "Rata-Rata Narasumber": np.round(avg_scores, 2),
-            "Hybrid Score": np.round(hybrid_scores, 4),
-        }
+with tab_narasumber:
+    sims = np.array([cosine_similarity_vec(user_ratings, row) for row in app_matrix])
+    sim_weights = np.maximum(sims, 0.0)
+    if sim_weights.sum() == 0:
+        sim_weights = np.ones_like(sim_weights)
+
+    collab_scores = (sim_weights @ app_matrix) / sim_weights.sum()
+    avg_scores = app_matrix.mean(axis=0)
+
+    hybrid_scores = (
+        (w_user * (user_ratings / 5.0))
+        + (w_cos * (collab_scores / 5.0))
+        + (w_avg * (avg_scores / 5.0))
     )
-    .sort_values("Hybrid Score", ascending=False)
-    .reset_index(drop=True)
-)
-result_df["Rank"] = range(1, len(result_df) + 1)
 
-best_app = result_df.loc[0, "E-Wallet"]
-best_score = result_df.loc[0, "Hybrid Score"]
+    result_df = (
+        pd.DataFrame(
+            {
+                "Rank": range(1, len(APPS) + 1),
+                "E-Wallet": APPS,
+                "Rating Kamu": np.round(user_ratings, 2),
+                "Kolaboratif (Cosine)": np.round(collab_scores, 2),
+                "Rata-Rata Narasumber": np.round(avg_scores, 2),
+                "Hybrid Score": np.round(hybrid_scores, 4),
+            }
+        )
+        .sort_values("Hybrid Score", ascending=False)
+        .reset_index(drop=True)
+    )
+    result_df["Rank"] = range(1, len(result_df) + 1)
 
-f1_name = friend_1_custom.strip() or respondents[friend_1_idx]
-f2_name = friend_2_custom.strip() or respondents[friend_2_idx]
-f1_scores = app_matrix[friend_1_idx]
-f2_scores = app_matrix[friend_2_idx]
-f1_sim = cosine_similarity_vec(user_ratings, f1_scores)
-f2_sim = cosine_similarity_vec(user_ratings, f2_scores)
+    top_idx = int(np.argmax(sims))
+    top_peers_idx = np.argsort(-sims)[:2]
+    top_peers_text = ", ".join(
+        f"{respondents[i]} ({max(0.0, sims[i]) * 100:.1f}%)" for i in top_peers_idx
+    )
 
-top_peers_idx = np.argsort(-sims)[:2]
-top_peers_text = ", ".join(
-    f"{respondents[i]} ({max(0.0, sims[i]) * 100:.1f}%)" for i in top_peers_idx
-)
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        render_card(
+            "Rekomendasi Terbaik",
+            result_df.loc[0, "E-Wallet"],
+            f"Hybrid Score: {result_df.loc[0, 'Hybrid Score']:.4f}",
+        )
+    with c2:
+        render_card(
+            "Narasumber Paling Mirip",
+            respondents[top_idx],
+            f"Kecocokan: {max(0.0, sims[top_idx]) * 100:.1f}%",
+        )
+    with c3:
+        render_card(
+            "Rata-Rata Kecocokan",
+            f"{np.mean(np.maximum(0.0, sims)) * 100:.1f}%",
+            f"Dari {len(respondents)} narasumber",
+        )
 
-c1, c2, c3, c4 = st.columns(4)
-with c1:
-    render_card("Rekomendasi Terbaik", best_app, f"Hybrid Score: {best_score:.4f}")
-with c2:
-    render_card("Cocok Teman 1", f"{max(0.0, f1_sim) * 100:.1f}%", f1_name)
-with c3:
-    render_card("Cocok Teman 2", f"{max(0.0, f2_sim) * 100:.1f}%", f2_name)
-with c4:
-    more_similar = f1_name if f1_sim >= f2_sim else f2_name
-    selisih_pct = abs(max(0.0, f1_sim) - max(0.0, f2_sim)) * 100.0
-    render_card("Lebih Mirip", more_similar, f"Selisih: {selisih_pct:.1f}%")
+    st.caption(f"Top 2 narasumber paling mirip: {top_peers_text}")
 
-st.caption(f"Top 2 narasumber paling mirip di dataset: {top_peers_text}")
-
-tab_rank, tab_friends, tab_data = st.tabs(
-    ["Peringkat & Hybrid Score", "Perbandingan 2 Teman", "Matriks & Dataset"]
-)
-
-with tab_rank:
     left, right = st.columns([1.05, 1.25])
     with left:
         st.subheader("Tabel Peringkat")
@@ -471,52 +451,92 @@ with tab_rank:
         ax.legend(facecolor="#0b1324", edgecolor="#334155", labelcolor="#f8fafc")
         st.pyplot(fig)
 
-with tab_friends:
-    st.subheader("Status Kecocokan 2 Teman")
-    n_col1, n_col2 = st.columns(2)
-    with n_col1:
-        f1_card_name = st.text_input(
-            "Label / Nama di Kartu Teman 1",
-            value=f1_name,
-            key="card_name_f1",
-        ).strip() or f1_name
-    with n_col2:
-        f2_card_name = st.text_input(
-            "Label / Nama di Kartu Teman 2",
-            value=f2_name,
-            key="card_name_f2",
-        ).strip() or f2_name
+    with st.expander("Lihat Matriks 20 Narasumber & Preview Dataset Mentah"):
+        matrix_df = pd.DataFrame(app_matrix, columns=APPS)
+        matrix_df.insert(0, "Narasumber", respondents)
+        matrix_df["Kecocokan (%)"] = np.round(np.maximum(0.0, sims) * 100.0, 1)
+        matrix_df["Cosine Similarity"] = np.round(sims, 4)
+        st.dataframe(matrix_df, use_container_width=True, hide_index=True)
+        st.dataframe(raw_df.head(25), use_container_width=True, hide_index=True)
 
+with tab_2teman:
+    st.subheader("Input Nama & Rating 4 E-Wallet untuk 2 Teman")
+    col_t1, col_t2 = st.columns(2)
+
+    with col_t1:
+        st.markdown('<div class="friend-box">', unsafe_allow_html=True)
+        t1_name = st.text_input("Nama Teman 1", value="", placeholder="Ketik nama Teman 1...")
+        t1_label = t1_name.strip() or "Teman 1"
+        t1_ratings = np.array(
+            [
+                st.slider(
+                    f"{t1_label} — {app}",
+                    min_value=1.0,
+                    max_value=5.0,
+                    value=4.0,
+                    step=0.5,
+                    key=f"t1_{app}",
+                )
+                for app in APPS
+            ],
+            dtype=float,
+        )
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    with col_t2:
+        st.markdown('<div class="friend-box">', unsafe_allow_html=True)
+        t2_name = st.text_input("Nama Teman 2", value="", placeholder="Ketik nama Teman 2...")
+        t2_label = t2_name.strip() or "Teman 2"
+        t2_ratings = np.array(
+            [
+                st.slider(
+                    f"{t2_label} — {app}",
+                    min_value=1.0,
+                    max_value=5.0,
+                    value=3.0,
+                    step=0.5,
+                    key=f"t2_{app}",
+                )
+                for app in APPS
+            ],
+            dtype=float,
+        )
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    t1_sim = cosine_similarity_vec(user_ratings, t1_ratings)
+    t2_sim = cosine_similarity_vec(user_ratings, t2_ratings)
+
+    st.subheader("Hasil Kecocokan & Animasi Emoticon")
     m1, m2 = st.columns(2)
     with m1:
-        render_match_card("Teman 1", f1_card_name, f1_sim)
+        render_match_card("Teman 1", t1_label, t1_sim)
     with m2:
-        render_match_card("Teman 2", f2_card_name, f2_sim)
+        render_match_card("Teman 2", t2_label, t2_sim)
 
     st.caption(
-        "Ambang kategori: ≥ 85% = Love (💖), 60%–84,9% = Friend (🤝), < 60% = Enemy / Musuh (⚔️)."
+        "Kategori kecocokan: ≥ 85% = Love (💖), 60%–84,9% = Friend (🤝), < 60% = Enemy / Musuh (⚔️)."
     )
 
-    st.subheader("Profil Rating: Kamu vs Teman 1 vs Teman 2")
-    compare_df = pd.DataFrame(
+    st.subheader("Perbandingan Rating: Kamu vs Teman 1 vs Teman 2")
+    comp_df = pd.DataFrame(
         {
             "E-Wallet": APPS,
             "Kamu": user_ratings,
-            f1_card_name: f1_scores,
-            f2_card_name: f2_scores,
+            t1_label: t1_ratings,
+            t2_label: t2_ratings,
         }
     )
-    st.dataframe(compare_df, use_container_width=True, hide_index=True)
+    st.dataframe(comp_df, use_container_width=True, hide_index=True)
 
-    fig2, ax2 = plt.subplots(figsize=(8.2, 4.3))
+    fig2, ax2 = plt.subplots(figsize=(8.4, 4.3))
     fig2.patch.set_facecolor("#0b1324")
     ax2.set_facecolor("#0f1a30")
 
     x = np.arange(len(APPS))
     w = 0.25
     ax2.bar(x - w, user_ratings, w, label="Kamu", color="#f5d061")
-    ax2.bar(x, f1_scores, w, label=f"Teman 1 ({f1_card_name})", color="#34d399")
-    ax2.bar(x + w, f2_scores, w, label=f"Teman 2 ({f2_card_name})", color="#a78bfa")
+    ax2.bar(x, t1_ratings, w, label=t1_label, color="#34d399")
+    ax2.bar(x + w, t2_ratings, w, label=t2_label, color="#a78bfa")
 
     ax2.set_xticks(x)
     ax2.set_xticklabels(APPS, color="#f8fafc", fontweight="bold")
@@ -528,11 +548,3 @@ with tab_friends:
     ax2.spines["right"].set_visible(False)
     ax2.legend(facecolor="#0b1324", edgecolor="#334155", labelcolor="#f8fafc")
     st.pyplot(fig2)
-
-with tab_data:
-    matrix_df = pd.DataFrame(app_matrix, columns=APPS)
-    matrix_df.insert(0, "Narasumber", respondents)
-    matrix_df["Kecocokan (%)"] = np.round(np.maximum(0.0, sims) * 100.0, 1)
-    matrix_df["Cosine Similarity"] = np.round(sims, 4)
-    st.dataframe(matrix_df, use_container_width=True, hide_index=True)
-    st.dataframe(raw_df.head(25), use_container_width=True, hide_index=True)
